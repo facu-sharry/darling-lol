@@ -40,6 +40,28 @@ fi
 # The value names come from a bracket that does not exclude anything CMake puts in
 # an entry name: dashes, dots and pluses appear (e.g. Some-Dashed.var:FILEPATH=...).
 cache=build/darling-src/build/CMakeCache.txt
+# Darling compiles only with clang. CMake otherwise follows the host default cc,
+# which is gcc on Debian/Ubuntu, and the clang_version_check then rejects it at
+# configure time. Resolve the compiler here and pass it explicitly; honor an
+# override through the standard CC/CXX names, defaulting to clang/clang++.
+cc=${CC:-clang}
+cxx=${CXX:-clang++}
+if [ -f "$cache" ]; then
+  old_cc=$(sed -n 's/^CMAKE_C_COMPILER:FILEPATH=//p' "$cache")
+  old_cxx=$(sed -n 's/^CMAKE_CXX_COMPILER:FILEPATH=//p' "$cache")
+  resolved_cc=$(command -v "$cc" 2>/dev/null || printf '%s' "$cc")
+  resolved_cxx=$(command -v "$cxx" 2>/dev/null || printf '%s' "$cxx")
+  # CMake records the resolved full path. Changing the compiler on a populated
+  # cache is a CMake error, not a re-detection, so drop the cache when it was
+  # configured with a different compiler.
+  if { [ -n "$old_cc" ] && [ "$old_cc" != "$resolved_cc" ] && [ "$old_cc" != "$cc" ]; } ||
+     { [ -n "$old_cxx" ] && [ "$old_cxx" != "$resolved_cxx" ] && [ "$old_cxx" != "$cxx" ]; }; then
+    printf 'compiler changed: reconfiguring with %s / %s instead of the cached %s / %s\n' \
+      "$cc" "$cxx" "${old_cc:-<unset>}" "${old_cxx:-<unset>}" >&2
+    rm -f -- "$cache"
+    rm -rf -- build/darling-src/build/CMakeFiles
+  fi
+fi
 if [ -f "$cache" ]; then
   missing=$(sed -n 's/^[^:#/][^:]*:FILEPATH=//p' "$cache" |
     while IFS= read -r path; do
@@ -62,6 +84,7 @@ reconfigured=0
 if [ "${RCLOL_FORCE_RECONFIGURE:-0}" = 1 ] ||
   ! python3 build/runtime/tools/build-configure-stamp.py --root "$repo" check; then
   cmake -S build/darling-src -B build/darling-src/build -G 'Unix Makefiles' \
+    -DCMAKE_C_COMPILER="$cc" -DCMAKE_CXX_COMPILER="$cxx" \
     -DCMAKE_BUILD_TYPE= -DTARGET_i386=OFF -DCMAKE_INSTALL_PREFIX=/usr/local -DENABLE_METAL=ON \
     -DCMAKE_C_FLAGS="-O3 -march=native -mtune=generic -pipe" \
     -DCMAKE_CXX_FLAGS="-O3 -march=native -mtune=generic -pipe"

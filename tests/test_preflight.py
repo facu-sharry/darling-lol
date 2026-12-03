@@ -40,6 +40,8 @@ class PreflightFixture(unittest.TestCase):
 esac'''.replace('LLVM_BINDIR', str(self.llvm_bindir)))
         self.stub('llvm-objdump', 'exit 0')
         self.stub('llvm-nm', 'exit 0')
+        self.stub('clang', 'exit 0')
+        self.stub('clang++', 'exit 0')
         self.stub('cmake', 'echo "cmake version 3.31.6"')
         self.stub('git', 'case "$*" in "lfs version") echo "git-lfs/3.7.0 (GitHub; linux amd64)";; esac')
         self.vulkan([('1.3.289', 'Test GPU', True)])
@@ -142,6 +144,26 @@ esac'''.replace('LLVM_BINDIR', str(self.llvm_bindir)))
         self.assertIn('FAIL llvm', result.stdout)
         self.assertIn('llvm-config not found', result.stdout)
         self.assertIn('llvm-dev', result.stdout)
+
+
+    def test_missing_clang_names_the_package(self):
+        (self.bin / 'clang').unlink()
+        result = self.preflight()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('FAIL clang', result.stdout)
+        self.assertIn('clang not found', result.stdout)
+        self.assertIn('clang++=', result.stdout)
+        self.assertIn('CC=', result.stdout)
+
+
+    def test_missing_clangxx_names_the_package(self):
+        (self.bin / 'clang++').unlink()
+        result = self.preflight()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('FAIL clang', result.stdout)
+        self.assertIn('clang++ not found', result.stdout)
+        self.assertIn('clang=', result.stdout)
+        self.assertIn('CC=', result.stdout)
 
 
     def test_old_cmake_stops_the_setup(self):
@@ -271,7 +293,7 @@ esac''')
         self.assertTrue(report['ok'])
         names = {check['check'] for check in report['checks']}
         self.assertTrue({'python', 'cmake', 'git-lfs', 'lfs-pointer', 'kernel', 'llvm',
-                         'llvm-tools', 'vulkan', 'x11'} <= names)
+                         'llvm-tools', 'clang', 'vulkan', 'x11'} <= names)
         self.assertTrue(all('required' in check and 'detail' in check for check in report['checks']))
 
 

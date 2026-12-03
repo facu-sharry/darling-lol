@@ -185,6 +185,40 @@ class BuildCacheWarningTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(cache.exists())
 
+    def test_configures_with_clang_compiler(self):
+        result = self.run_build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        argv = self.log.read_text()
+        self.assertIn('-DCMAKE_C_COMPILER=clang', argv)
+        self.assertIn('-DCMAKE_CXX_COMPILER=clang++', argv)
+
+    def test_honors_cc_and_cxx_overrides(self):
+        self.env['CC'] = '/opt/fake/clang'
+        self.env['CXX'] = '/opt/fake/clang++'
+        result = self.run_build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        argv = self.log.read_text()
+        self.assertIn('-DCMAKE_C_COMPILER=/opt/fake/clang', argv)
+        self.assertIn('-DCMAKE_CXX_COMPILER=/opt/fake/clang++', argv)
+
+    def test_drops_cache_when_the_compiler_changes(self):
+        self.write_cache('CMAKE_C_COMPILER:FILEPATH=/usr/bin/cc',
+                         'CMAKE_CXX_COMPILER:FILEPATH=/usr/bin/c++')
+        result = self.run_build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.cache.exists())
+        self.assertIn('compiler changed', result.stderr)
+
+    def test_keeps_cache_when_the_compiler_matches(self):
+        self.env['CC'] = '/opt/fake/clang'
+        self.env['CXX'] = '/opt/fake/clang++'
+        self.write_cache('CMAKE_C_COMPILER:FILEPATH=/opt/fake/clang',
+                         'CMAKE_CXX_COMPILER:FILEPATH=/opt/fake/clang++')
+        result = self.run_build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.cache.exists())
+        self.assertNotIn('compiler changed', result.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()
