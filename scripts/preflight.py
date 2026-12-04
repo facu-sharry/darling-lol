@@ -174,6 +174,17 @@ def check_llvm_tools(report):
            'The runtime install validates Darwin binaries with them.')
 
 
+def check_clang(report):
+    tools = {name: llvm_tools.find(name) for name in ('clang', 'clang++')}
+    missing = [name for name, path in tools.items() if not path]
+    present = ', '.join(f'{name}={path}' for name, path in tools.items() if path)
+    report('clang', not missing, present or 'none found',
+           f'The Darling build needs a clang C/C++ compiler: {", ".join(missing)} not found. '
+           'Install the clang package (for example clang or llvm-dev). scripts/build.sh passes '
+           'clang/clang++ to CMake; set CC= and CXX= to override the names when the compiler is '
+           'not named clang.')
+
+
 def gpu_blocks(text):
     """{index: [lines]} for each `GPUn:` block in vulkaninfo output."""
     blocks = {}
@@ -309,7 +320,7 @@ def main():
                        'detail': detail, 'hint': None if ok else hint})
 
     for check in (check_python, check_cmake, check_git_lfs, check_lfs_pointers, check_kernel,
-                  check_llvm, check_llvm_tools, check_vulkan, check_display):
+                  check_llvm, check_llvm_tools, check_clang, check_vulkan, check_display):
         check(report)
 
     failed = [check for check in checks if check['required'] and not check['ok']]
